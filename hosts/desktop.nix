@@ -1,7 +1,40 @@
 { pkgs, ... }:
 
 # CachyOS desktop — Linux-only packages and overrides go here.
+let
+  # kscreen-doctor and gdbus come from the host (/usr/bin); only jq is pinned.
+  vrrWakeFix = pkgs.writeShellApplication {
+    name = "vrr-wake-fix";
+    runtimeInputs = [ pkgs.jq ];
+    text = builtins.readFile ./vrr-wake-fix.sh;
+  };
+in
 {
+  # Adaptive sync on the centre LG (DP-2): after a wake from sleep the NVIDIA
+  # driver (bug 6112860, still present in 620.73.04) turns the monitor black as
+  # soon as a fullscreen game engages VRR. Switching 144 -> 120 -> 144 Hz after
+  # each wake resets it. Delete this service and vrr-wake-fix.sh once a driver
+  # release fixes it. Run `vrr-wake-fix --now` to do the toggle by hand.
+  home.packages = [ vrrWakeFix ];
+  systemd.user.services.vrr-wake-fix = {
+    Unit = {
+      Description = "Re-modeset the LG after wake so adaptive sync works";
+      After = [ "graphical-session.target" ];
+      PartOf = [ "graphical-session.target" ];
+      StartLimitIntervalSec = 60;
+      StartLimitBurst = 30;
+    };
+    Service = {
+      # Same login race as plasma-foreground-booster below: wait until the
+      # session has exported WAYLAND_DISPLAY, or kscreen-doctor cannot connect.
+      ExecStartPre = "/bin/sh -c 'test -n \"$$WAYLAND_DISPLAY\"'";
+      ExecStart = "${vrrWakeFix}/bin/vrr-wake-fix";
+      Restart = "always";
+      RestartSec = 1;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+
   # Example:
   # home.packages = with pkgs; [ docker-compose ];
 
