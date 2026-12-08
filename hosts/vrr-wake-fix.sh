@@ -1,10 +1,11 @@
-# After the machine wakes from sleep, switch one monitor to another refresh rate
-# and straight back, with adaptive sync turned off while that happens. NVIDIA's
-# driver (internal bug 6112860, seen on 620.73.04) leaves adaptive sync
-# half-armed after a wake, so the monitor goes black as soon as variable refresh
-# engages; a mode change resets it until the next sleep.
+# After the machine wakes from sleep, or the monitor comes back on after being
+# off, switch that monitor to another refresh rate and straight back, with
+# adaptive sync turned off while that happens. NVIDIA's driver (internal bug
+# 6112860, seen on 620.73.04 and 620.85.02) leaves adaptive sync half-armed
+# after either event, so the monitor goes black as soon as variable refresh
+# engages; a mode change resets it until the next one.
 #
-#   vrr-wake-fix          wait for wakes and fix after each one (the service)
+#   vrr-wake-fix          watch for those events and fix after each (the service)
 #   vrr-wake-fix --now    run the toggle once, right now
 #
 # Remove this (and its service) once a fixed driver ships.
@@ -140,12 +141,60 @@ if [[ -s $pending ]]; then
   fi
 fi
 
-log "watching for wake; will re-modeset $output"
-gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 |
-  while IFS= read -r line; do
-    if [[ $line == *"login1.Manager.PrepareForSleep (false"* ]]; then
-      log "woke from sleep"
-      sleep 3
-      fix || true
+# Is the monitor lit, going by the kernel's view of its connector? This goes to
+# "off" when the screens are turned off after idle and when the monitor is
+# switched off at its own button. Reading sysfs never blocks on the driver.
+display_is_on() {
+  local node
+  for node in /sys/class/drm/card*-"$output"; do
+    if [[ -r $node/dpms && $(<"$node/dpms") == On && $(<"$node/enabled") == enabled ]]; then
+      return 0
     fi
   done
+  return 1
+}
+
+# Prints "display-on" each time the monitor comes back on after being off.
+watch_display() {
+  local was=on now
+  while :; do
+    if display_is_on; then now=on; else now=off; fi
+    if [[ $now == on && $was == off ]]; then
+      printf 'display-on\n'
+    fi
+    was=$now
+    sleep 2
+  done
+}
+
+log "watching for wake and screen-on; will re-modeset $output"
+{
+  gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 &
+  watch_display &
+  # If either watcher dies, stop the other so the service restarts cleanly.
+  wait -n || true
+  # shellcheck disable=SC2046
+  kill $(jobs -p) 2>/dev/null || true
+} | {
+  quiet_until=0
+  while IFS= read -r line; do
+    case $line in
+      *"login1.Manager.PrepareForSleep (false"*) why="woke from sleep" settle=3 ;;
+      display-on) why="$output came back on" settle=5 ;;
+      *) continue ;;
+    esac
+    # Events that arrived while a toggle was running (a wake usually reports
+    # both) are read straight after it; one toggle covers them.
+    if ((EPOCHSECONDS < quiet_until)); then
+      continue
+    fi
+    log "$why"
+    sleep "$settle"
+    if display_is_on; then
+      fix || true
+    else
+      log "$output is off again; nothing done"
+    fi
+    quiet_until=$((EPOCHSECONDS + 15))
+  done
+}
