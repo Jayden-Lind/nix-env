@@ -13,6 +13,7 @@
   config,
   lib,
   pkgs,
+  pkgs-master ? pkgs,
   ...
 }:
 
@@ -119,7 +120,11 @@ in
         helm-ls
         dockerfile-language-server
         docker-compose-language-service
-        hadolint
+        # From nixpkgs master for now: on the nixos-unstable revision locked on
+        # 2026-12-08 hadolint is not in the binary cache and fails to build
+        # (its Haskell dependency spdx rejects GHC 9.12's Cabal-syntax). Go back
+        # to plain `hadolint` once unstable ships a working build.
+        pkgs-master.hadolint
 
         # Markdown
         marksman
