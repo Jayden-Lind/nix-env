@@ -24,8 +24,9 @@ without sharing anything personal:
 
 **Where does a new package/setting go?**
 
-- Every machine including work → `modules/packages.nix` (or `modules/shell.nix`
-  for shell behaviour, `modules/neovim/` for editor tooling)
+- Every machine including work → a line in [`packages.txt`](packages.txt);
+  `modules/packages.nix` if it needs conditions or extra config
+  (`modules/shell.nix` for shell behaviour, `modules/neovim/` for editor tooling)
 - Both personal machines, but never work → `home/common.nix` (or `home/git.nix`
   / `home/secrets.nix`)
 - One machine only → `hosts/desktop.nix`, `hosts/macbook.nix`, or the work
@@ -33,10 +34,11 @@ without sharing anything personal:
 
 ## What's included
 
-**Packages** (see [`modules/packages.nix`](modules/packages.nix)):
+**Packages** (see [`packages.txt`](packages.txt) and
+[`modules/packages.nix`](modules/packages.nix)):
 kubectl, helm, k9s, talosctl, kustomize, kubectx/kubens, terraform, packer,
 ansible, claude-code, gh, go, nodejs, fzf, ripgrep, fd, jq, yq, nmap, rsync,
-wget, plus python3 and btop on macOS only (on CachyOS the pacman builds win:
+wget, Ghostty (macOS), plus python3 and btop on macOS only (on CachyOS the pacman builds win:
 Nix python3 can't load system libraries and Nix btop can't see the NVIDIA GPU).
 
 **Editor**: Neovim with LazyVim as a full IDE (`vi`/`vim`/`EDITOR` all point
@@ -134,14 +136,23 @@ them up.
 
 ### Add a tool
 
-Search for the package name, add it to `modules/packages.nix`, switch:
+Search for the package name, add it as a line in `packages.txt`, switch:
 
 ```sh
 nix search nixpkgs opentofu
-vim modules/packages.nix
+echo opentofu >> packages.txt
 home-manager switch --flake .#jayden@desktop
 git commit -am "Add opentofu"
 ```
+
+A misspelt name fails the switch with a pointer to `nix search`. A package
+that isn't built for a machine's platform is skipped there (`ghostty-bin` is
+macOS only). If a package needs more than its name, such as a per-machine
+condition, nixpkgs master, or `programs.*` config, put it in
+`modules/packages.nix` instead. On the MacBook, GUI apps are copied into
+`~/Applications/Home Manager Apps` so Spotlight finds them (`hosts/macbook.nix`).
+The first switch after that may ask you to give your terminal App Management
+permission.
 
 That reaches all machines, including work (next time it updates). For
 personal-only or machine-specific tools, pick the right layer — see
@@ -314,8 +325,9 @@ Deliberate deviations from stock LazyVim:
 ```
 flake.nix           # inputs, homeConfigurations, homeManagerModules export
 flake.lock          # pinned versions (commit this!)
+packages.txt        # simple package list, one name per line (all machines)
 modules/            # SHAREABLE core — exported as homeManagerModules.default
-  packages.nix      # the tool list
+  packages.nix      # reads packages.txt + conditional/master packages, fzf, atuin
   shell.nix         # zsh + oh-my-zsh + fzf + atuin + completions
   neovim/           # Neovim IDE: default.nix (LSPs etc.) + config/ (LazyVim)
 home/               # PERSONAL profile (desktop + macbook only)

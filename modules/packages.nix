@@ -1,38 +1,26 @@
 { lib, pkgs, pkgs-master ? pkgs, ... }:
 
+let
+  # ../packages.txt: one nixpkgs attribute per line, `#` comments.
+  names = lib.pipe (builtins.readFile ../packages.txt) [
+    (lib.splitString "\n")
+    (map (line: lib.trim (builtins.head (lib.splitString "#" line))))
+    (lib.filter (name: name != ""))
+  ];
+
+  lookup = name:
+    lib.attrByPath (lib.splitString "." name)
+      (throw "packages.txt: '${name}' is not a nixpkgs package (try `nix search nixpkgs ${name}`)")
+      pkgs;
+
+  # Platform-specific builds (e.g. ghostty-bin, macOS only) are skipped
+  # where they don't build rather than failing the switch.
+  listed = lib.filter (lib.meta.availableOn pkgs.stdenv.hostPlatform) (map lookup names);
+in
 {
-  home.packages = with pkgs; [
-    # Kubernetes
-    kubectl
-    kubernetes-helm
-    k9s
-    talosctl
-    kustomize
-    kubectx # kubectx + kubens
-
-    # Infrastructure as code
-    terraform
-    packer
-    ansible
-
-    # Dev tooling (editor: Neovim, see ./neovim)
-    gh
-    go
-    nodejs # runtime for TypeScript projects and their debugger
-
-    # Secrets tooling (used by home/secrets.nix on personal machines)
-    sops
-    age
-
-    # CLI utilities
-    ripgrep
-    fd
-    jq
-    yq-go
-    nmap
-    rsync
-    wget
-  ] ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+  # Plain packages live in ../packages.txt; this file is for the ones that
+  # need conditions, nixpkgs master, or programs.* config.
+  home.packages = listed ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
     # macOS only. On CachyOS the pacman builds must win on PATH: Nix python3
     # can't load system libraries (gi, libz, libcuda), and Nix btop can't
     # load NVML, so it never sees the RTX 3090.

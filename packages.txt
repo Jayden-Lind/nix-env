@@ -1,0 +1,45 @@
+# Simple packages, installed on every machine (desktop, MacBook, work).
+#
+# One nixpkgs attribute name per line; `#` starts a comment. Find names with
+# `nix search nixpkgs <name>`, then `home-manager switch`. Dotted names work
+# (e.g. python3Packages.requests). A name that doesn't exist fails the switch.
+#
+# A package that isn't built for a machine's platform is skipped there, so a
+# Linux-only and a macOS-only build of the same app can both be listed.
+#
+# Anything needing more than a name (per-machine conditions, nixpkgs master,
+# programs.* config) goes in modules/packages.nix instead.
+
+# Kubernetes
+kubectl
+kubernetes-helm
+k9s
+talosctl
+kustomize
+kubectx # kubectx + kubens
+
+# Infrastructure as code
+terraform
+packer
+ansible
+
+# Dev tooling (editor: Neovim, see modules/neovim)
+gh
+go
+nodejs # runtime for TypeScript projects and their debugger
+
+# Secrets tooling (used by home/secrets.nix on personal machines)
+sops
+age
+
+# CLI utilities
+ripgrep
+fd
+jq
+yq-go
+nmap
+rsync
+wget
+
+# Apps
+ghostty-bin # macOS only. Linux `ghostty` needs nixGL on CachyOS, so use pacman there.
