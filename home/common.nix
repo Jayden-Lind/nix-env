@@ -22,7 +22,8 @@
   ];
 
   home.sessionVariables = {
-    KUBECONFIG = "${config.home.homeDirectory}/KUBECONFIG";
+    # Follows the path declared in secrets.nix, so the two can't drift apart.
+    KUBECONFIG = config.sops.secrets.kubeconfig.path;
     TALOSCONFIG = "${config.home.homeDirectory}/git/LINDS-Terraform/proxmox/talosconfig";
     # Vault's cert is signed by linds-CA, which these machines already trust.
     VAULT_ADDR = "https://vault.linds.com.au";
